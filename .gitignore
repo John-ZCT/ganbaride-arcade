@@ -1,0 +1,37 @@
+# Only our own source code goes in. The game file, everything made from it (converted code, programs, .dat files, texts),
+# saved games and signing keys stay out: everything is ignored unless it is named here.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/pc-port/
+/pc-port/*
+!/pc-port/src/
+!/pc-port/build.py
+!/pc-port/recomp.py
+!/zh-hant/
+/zh-hant/*
+!/zh-hant/*.py
+!/zh-hant/glossary.csv
+!/zh-hant/names.csv
+!/zh-hant/rects.csv
+!/zh-hant/screens.csv
+!/zh-hant/spotname.csv
+!/zh-hant/sprites.csv
+!/zh-hant/font/
+!/rom-analysis/
+/rom-analysis/*
+!/rom-analysis/*.py
+!/android-port/
+/android-port/*
+!/android-port/AndroidManifest.xml
+!/android-port/android.c
+!/android-port/build.py
+!/android-port/java/
+!/android-port/res/
+__pycache__/
+*.nds
+*.sav
+*.dat
+*.keystore
+*.pass

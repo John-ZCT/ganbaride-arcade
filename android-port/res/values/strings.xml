@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">GanbaRide</string>
+    <string name="choose">Choose the game file (.nds) once. It is copied into this app.</string>
+    <string name="pick">Choose file</string>
+    <string name="copying">Copying the game file…</string>
+    <string name="wrong">That did not work. It has to be the .nds file of Kamen Rider Battle: GanbaRide – Card Battle Taisen (B8RJ), and the phone needs 70 MB of free space.</string>
+    <string name="resume">Back to the game</string>
+    <string name="quit">Quit</string>
+    <string-array name="menu"><item>Gamepad on the screen</item><item>Vibrate when pressed</item><item>Smooth movement (60 fps)</item><item>Traditional Chinese (starts the game again)</item></string-array>
+    <string name="app_arcade">GanbaRide Arcade</string>
+    <string name="solo">Single battle</string>
+    <string name="solo_hint">Choose version 1 to 9 and how strong the computer is. The EX stage follows when you win against the strongest.</string>
+    <string name="boss">EX boss battle</string>
+    <string name="boss_hint">Choose your cards, then fight the EX boss of that version.</string>
+    <string name="host">Open a room</string>
+    <string name="host_hint">You get a PIN. A friend who types it in can battle against you.</string>
+    <string name="join">Join</string>
+    <string name="join_hint">Type in your friend\'s PIN of 6 digits.</string>
+    <string name="book">Card book</string>
+    <string name="book_hint">Look through all cards and mark your favourites. You can choose from them in the battles.</string>
+    <string name="opening">Opening the room…</string>
+    <string name="wait">Tell your friend this PIN. Waiting for your friend…</string>
+    <string name="lan">The meeting server on the internet cannot be reached. For now this only works with a friend on the same Wi-Fi. It keeps trying…</string>
+    <string name="slow">Found your friend, but the connection is too slow so far. It keeps trying…</string>
+    <string name="search">Looking for this room…</string>
+    <string name="none">This room has not been found yet. Check the PIN, and that your friend\'s room is still open. It keeps looking…</string>
+    <string name="found">Found your friend, connecting…</string>
+    <string name="old">You and your friend have different versions of this app. Both need the same one.</string>
+    <string name="cancel">Cancel</string>
+    <string name="lost">Your friend has left, or the connection was lost.</string>
+    <string name="back">Start screen</string>
+</resources>
