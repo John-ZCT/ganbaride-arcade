@@ -36,6 +36,10 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback, Ch
     SharedPreferences prefs; Pad pad; SurfaceView view; View chooser; boolean running, shown, arcade, online, waiting; Thread last; int keys, stick, sent, fast; volatile int turn; TextView big, small;
     File rom() { return new File(getNoBackupFilesDir(), "game.nds"); }
 
+    @Override protected void attachBaseContext(Context base) {      // the app's own language, whatever the phone's is: Traditional Chinese, or Japanese if chosen. The name is the one getPreferences() uses
+        super.attachBaseContext(base); String name = getClass().getName(); if (name.startsWith(base.getPackageName() + ".")) name = name.substring(base.getPackageName().length() + 1);
+        android.content.res.Configuration c = new android.content.res.Configuration(); c.setLocale(base.getSharedPreferences(name, MODE_PRIVATE).getBoolean("chinese", true) ? java.util.Locale.forLanguageTag("zh-Hant-HK") : java.util.Locale.JAPAN); applyOverrideConfiguration(c);
+    }
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); arcade = getPackageName().endsWith(".arcade"); prefs = getPreferences(MODE_PRIVATE); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) { WindowManager.LayoutParams p = getWindow().getAttributes(); p.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? 3 : 1; getWindow().setAttributes(p); }      // draw beside the camera hole as well
@@ -54,7 +58,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback, Ch
     // ---- the game file ----
     void choose(int text) {
         LinearLayout box = box(); int p = dp(32); TextView t = text(box, 18, Color.WHITE); t.setText(text); t.setPadding(0, 0, 0, p);
-        if (text != R.string.copying) { Button k = new Button(this); k.setText(R.string.pick); k.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1)); box.addView(k, new LinearLayout.LayoutParams(-2, -2)); }
+        if (text != R.string.copying) { Button k = new Button(this); k.setText(R.string.pick); k.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1)); box.addView(k, new LinearLayout.LayoutParams(-2, -2)); language(box); }
     }
     int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     LinearLayout box() {                                 // a column in the middle of the screen, in place of the one before
@@ -69,6 +73,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback, Ch
         Button b = new Button(this); b.setText(text); b.setTextColor(Color.WHITE); b.setTextSize(18); b.setAllCaps(false); android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(8));
         b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x60ffffff), g, null)); b.setOnClickListener(l); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(300), dp(54)); p.topMargin = dp(14); box.addView(b, p); return b;
     }
+    void language(LinearLayout box) { Button b = new Button(this); b.setText(R.string.other); b.setAllCaps(false); b.setOnClickListener(v -> { prefs.edit().putBoolean("chinese", !prefs.getBoolean("chinese", true)).commit(); recreate(); }); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.topMargin = dp(24); box.addView(b, p); }
     void hint(LinearLayout box, int text) { TextView t = text(box, 13, 0xffb0b0b0); t.setText(text); t.setMaxWidth(dp(300)); t.setPadding(0, dp(4), 0, 0); }
     void lobby() {
         LinearLayout box = box(); text(box, 22, Color.WHITE).setText(R.string.app_arcade);
@@ -77,7 +82,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback, Ch
         pin.setTextColor(Color.WHITE); pin.setHintTextColor(0xff808080); pin.setHint("PIN"); pin.setTextSize(24); pin.setGravity(Gravity.CENTER); pin.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(140), dp(54)); p.topMargin = dp(14); p.rightMargin = dp(10); row.addView(pin, p);
         final Runnable join = () -> { if (pin.length() == 6) connect(2, pin.getText().toString()); else pin.setError(getString(R.string.join_hint)); };
         big(row, R.string.join, 0xff145ab4, v -> join.run()).getLayoutParams().width = dp(150); pin.setOnEditorActionListener((v, i, e) -> { join.run(); return true; }); hint(box, R.string.join_hint);
-        big(box, R.string.book, 0xff78500a, v -> play(3)); hint(box, R.string.book_hint);
+        big(box, R.string.book, 0xff78500a, v -> play(3)); hint(box, R.string.book_hint); language(box);
     }
     void hideKeyboard() { ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(view.getWindowToken(), 0); }
     void connect(final int side, final String pin) {
@@ -153,14 +158,14 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback, Ch
     void menu() {
         if (waiting) { stop(); return; }
         if (!running) { finish(); return; }
-        final String[] name = {"pad", "buzz", "smooth", "chinese"}; final boolean[] on = new boolean[4]; for (int i = 0; i < 4; i++) on[i] = prefs.getBoolean(name[i], true);
-        final boolean chinese = on[3]; pause(true);
+        final String[] name = {"pad", "buzz", "smooth", "chinese"}; final boolean[] on = new boolean[4]; for (int i = 0; i < 4; i++) on[i] = prefs.getBoolean(name[i], true); on[3] = !on[3];      // the last one says "Japanese"
+        final boolean japanese = on[3]; pause(true);
         AlertDialog.Builder box = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert); if (arcade) box.setNeutralButton(R.string.back, (d, i) -> restart());
         box.setTitle(arcade ? R.string.app_arcade : R.string.app).setMultiChoiceItems(getResources().getStringArray(R.array.menu), on, (d, i, v) -> on[i] = v)
             .setPositiveButton(R.string.resume, null).setNegativeButton(R.string.quit, (d, i) -> { if (online) bye(); finishAndRemoveTask(); if (arcade) Runtime.getRuntime().exit(0); })
             .setOnDismissListener(d -> {
-                SharedPreferences.Editor p = prefs.edit(); for (int i = 0; i < 4; i++) p.putBoolean(name[i], on[i]); p.commit(); smooth(on[2]); pad.hide(false);
-                if (on[3] != chinese) restart();      // the texts are read at the start
+                SharedPreferences.Editor p = prefs.edit(); for (int i = 0; i < 4; i++) p.putBoolean(name[i], on[i] ^ i == 3); p.commit(); smooth(on[2]); pad.hide(false);
+                if (on[3] != japanese) restart();      // the texts are read at the start
                 if (shown) pause(false);
             }).show();
     }

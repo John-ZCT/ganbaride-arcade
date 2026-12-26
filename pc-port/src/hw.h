@@ -39,7 +39,7 @@ void gpu_state(FILE *f, int load); void gx_state(FILE *f, int load); void snd_st
 void dma_event(Cpu *C, int mode); u32 vram_rd(int bank, u32 a);
 
 // zh.c
-extern int zh_on; int zh_load(const char *path); int zh_glyph(Cpu *C); int zh_texel(const u8 *tex, int s, int t, int w, int f); int zh_sheet(const u8 *tex, int w, int h, int f, float t); const u8 *zh_tile(const u8 *t, int n); const u32 *zh_letters(u64 key, u32 *runs, const u8 **blocks); float zh_smooth(int kind, float s, float t, const int *box); const u8 *zh_large(u32 *cells); int cards_load(const char *path); int card_known(u64 key); void card_colours(u64 key, u32 *px, int w, int h);
+extern int zh_on, zh_page; extern u32 zh_from; int zh_load(const char *path); void zh_need(u32 a); int zh_glyph(Cpu *C); int zh_texel(const u8 *tex, int s, int t, int w, int f); int zh_sheet(const u8 *tex, int w, int h, int f, float t); const u8 *zh_tile(const u8 *t, int n); const u32 *zh_letters(u64 key, u32 *runs, const u8 **blocks); float zh_smooth(int kind, float s, float t, const int *box); const u8 *zh_large(u32 *cells); int cards_load(const char *path); int card_known(u64 key); void card_colours(u64 key, u32 *px, int w, int h);
 // gpu2d.c
 extern u8 *bgA[32], *bgB[8], *objA[16], *objB[8], *extpal[2][4], *objpal[2], *texmem[4], *texpal[6];   // 16 KB pages; extpal 8 KB slots; texmem 128 KB
 extern int speedup;                                                      // the game makes this many frames for each one that is drawn: the last one before frame % speedup is 0 again

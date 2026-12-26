@@ -131,7 +131,7 @@ static u32 card_word(void) {
     else if (card.mode == 0xb7 || card.mode == 0) {
         u32 a = (card.addr & ~0xfffu) | ((card.addr + card.pos) & 0xfff);
         if (card.mode && a < 0x8000) a = 0x8000 + (a & 0x1ff);
-        if (a + 4 <= romsize) memcpy(&v, rom + a, 4);
+        if (a + 4 <= romsize) { if (a >= zh_from) zh_need(a); memcpy(&v, rom + a, 4); }
     }
     card.pos += 4;
     if (card.pos >= card.len) for (int i = 0; i < 2; i++) R32(IO(CP[i]), 0x1a4) &= 0x7f7fffff;

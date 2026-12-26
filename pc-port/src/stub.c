@@ -2,7 +2,7 @@
 #include "arcade.h"
 #include "net.h"
 #include <time.h>
-int selftest(void);
+int selftest(int part, int parts);
 #ifdef GPU                                               // the same with the graphics chip, drawn to memory
 #include <EGL/egl.h>
 static u32 seen[2 * 768 * 1024]; FILE *data_open(const char *n) { return fopen(n, "rb"); }
@@ -15,8 +15,11 @@ u8 *code_at(const Chunk *k, u32 a){ static u8 *b[4]; static const char *n[4]={"a
  if(k->cpu==9) return a>=0x2000000&&a<0x20973e0?b[0]+a-0x2000000:a>=0x1ff8000&&a<0x1ff82a0?b[0]+0x973e0+a-0x1ff8000:0;
  u32 s1=R32(b[1],0x2635c); return a>=0x2380000&&a<0x23802e4?b[1]+a-0x2380000:a>=0x37f8000&&a<0x37f8000+s1?b[1]+0x2e4+a-0x37f8000:a>=0x27e0000&&a<0x27e0000+R32(b[1],0x26368)?b[1]+0x2e4+s1+a-0x27e0000:0; }
 static void tell(const char*s){ fprintf(stderr,"lobby: %s\n",s); }
-int main(int c,char**v){ if(c>1&&!strcmp(v[1],"selftest")) return selftest(); FILE*f=fopen(v[1],"rb"); fseek(f,0,SEEK_END); romsize=ftell(f); rewind(f); rom=malloc(romsize); fread(rom,1,romsize,f); fclose(f);
- verbose=!getenv("QUIET"); if(getenv("ARCADE")) arcade=atoi(getenv("ARCADE")); if(getenv("NET")) { static char to[64]; int side,port; sscanf(getenv("NET"),"%d,%d,%63s",&side,&port,to); if(!net_direct(side,port,to)) fprintf(stderr,"no network\n"); } if(getenv("LOBBY")) { static int no; char pin[8]; int side=atoi(getenv("LOBBY")); sprintf(pin,"%.6s",side==2?getenv("LOBBY")+2:"000000"); if(!lobby(side,pin,tell,&no)) return 1; } if(getenv("NETDELAY")) net_delay=atoi(getenv("NETDELAY")); if(getenv("SPEED")) speedup=atoi(getenv("SPEED")); gx_smooth=!getenv("NOSMOOTH"); if(getenv("ZH")) fprintf(stderr,"Chinese data: %s\n",zh_load(getenv("ZH"))?"loaded":"NOT loaded"); if(getenv("CARDS")) fprintf(stderr,"cards: %d\n",cards_load(getenv("CARDS"))); cpu_init();
+// archives ROM DATA OUT: every changed archive as the game gets it: number, size, bytes
+static int archives(char**v){ FILE*f=fopen(v[2],"rb"); fseek(f,0,SEEK_END); romsize=ftell(f); rewind(f); rom=malloc(romsize); fread(rom,1,romsize,f); fclose(f); if(!zh_load(v[3])) return 1;
+ f=fopen(v[4],"wb"); u32 fat=R32(rom,0x48),n=R32(rom,0x4c)/8,k=0; for(u32 i=0;i<n;i++){ u32 a=R32(rom,fat+i*8),h[2]={i,R32(rom,fat+i*8+4)-a}; if(a<zh_from) continue; zh_need(a); fwrite(h,4,2,f); fwrite(rom+a,1,h[1],f); k++; } fclose(f); printf("%u archives\n",k); return 0; }
+int main(int c,char**v){ if(c==5&&!strcmp(v[1],"archives")) return archives(v); if(c>1&&!strcmp(v[1],"selftest")) return selftest(c>3?atoi(v[2]):0,c>3?atoi(v[3]):0); FILE*f=fopen(v[1],"rb"); fseek(f,0,SEEK_END); romsize=ftell(f); rewind(f); rom=malloc(romsize); fread(rom,1,romsize,f); fclose(f);
+ verbose=!getenv("QUIET"); { extern int walking; walking=getenv("WALK")!=0; } if(getenv("ARCADE")) arcade=atoi(getenv("ARCADE")); if(getenv("NET")) { static char to[64]; int side,port; sscanf(getenv("NET"),"%d,%d,%63s",&side,&port,to); if(!net_direct(side,port,to)) fprintf(stderr,"no network\n"); } if(getenv("LOBBY")) { static int no; char pin[8]; int side=atoi(getenv("LOBBY")); sprintf(pin,"%.6s",side==2?getenv("LOBBY")+2:"000000"); if(!lobby(side,pin,tell,&no)) return 1; } if(getenv("NETDELAY")) net_delay=atoi(getenv("NETDELAY")); if(getenv("SPEED")) speedup=atoi(getenv("SPEED")); gx_smooth=!getenv("NOSMOOTH"); if(getenv("ZH")) fprintf(stderr,"Chinese data: %s\n",zh_load(getenv("ZH"))?"loaded":"NOT loaded"); if(getenv("CARDS")) fprintf(stderr,"cards: %d\n",cards_load(getenv("CARDS"))); cpu_init();
 #ifdef GPU
  chip();
 #endif

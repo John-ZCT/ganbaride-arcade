@@ -1,11 +1,17 @@
 // Dispatcher, processor modes, interrupts and the DS BIOS calls
 #include "hw.h"
 #include "arcade.h"
+#include "walk.h"
 #include <math.h>
 Cpu cpu9 = {.id = 9}, cpu7 = {.id = 7};
+#ifdef WALK                                          // a version without converted code
+#define walking 1
+#else
+int walking;                                         // tests: 1 = run like that version
 static Fn tab9[2][0x10000], tab7[2][0x10000], tabov[8][2][164];
 #define OVLO 0x2120c00u
 static int curov[2] = {-1, -1};
+#endif
 
 static int bankof(u32 m) { switch (m) { case 0x11: return 1; case 0x12: return 2; case 0x13: return 3; case 0x17: return 4; case 0x1b: return 5; } return 0; }
 u32 *usr(Cpu *C, int i) { return i > 12 && bankof(C->mode) ? &C->bank[0][i - 13] : &C->r[i]; }
@@ -31,7 +37,9 @@ void cp15_wr(Cpu *C, int n, int m, int o, u32 v) {
     if (n == 9 && m == 1 && o == 0 && (v & ~0xfffu) != dtcm) { fprintf(stderr, "DTCM moved to %08x: not supported\n", v); exit(1); }
 }
 
+void (*on_stop)(void);                                // selftest.c
 static void die(Cpu *C) {
+    if (on_stop) on_stop();
     fprintf(stderr, "ARM%d frame %u line %d lr=%08x sp=%08x\n", C->id, frame, vcount, C->r[14], C->r[13]);
     for (int i = 0; i < 13; i++) fprintf(stderr, "r%d=%08x%c", i, C->r[i], i % 6 == 5 ? '\n' : ' ');
     fprintf(stderr, "\n");
@@ -57,6 +65,7 @@ static void end_irq(Cpu *C) {
 }
 void irq(Cpu *C, int n) { C->iff |= 1u << n; }
 
+#ifndef WALK
 static Fn ovfind(u32 pc) {
     int g = pc >= 0x2120e60; static const u8 first[3] = {0, 3, 7};
     u8 *m = mainram + ((g ? 0x2120e60 : 0x2120c40) & 0x3fffff);
@@ -68,6 +77,7 @@ static Fn ovfind(u32 pc) {
     }
     return tabov[curov[g]][pc & 1][(pc - OVLO) >> 10];
 }
+#endif
 int interp(Cpu *C, u32 w);
 static void step(Cpu *C) {                           // code that only exists at run time
     static u8 seen[0x3000]; if (!seen[C->pc >> 12 & 0x2fff]) { seen[C->pc >> 12 & 0x2fff] = 1; LOG("interpreting at %08x (frame %u)\n", C->pc, frame); }
@@ -84,22 +94,27 @@ void run(Cpu *C, int budget) {
         if (pc >= 0xffff0000) { end_irq(C); continue; }
         if (pc == 0x203b21c && zh_on && C->id == 9 && zh_glyph(C)) continue;
         if (arcade && C->id == 9 && arcade_hook(C)) continue;
-        if (pc < 0x4000000) {
+        if (walking && pc < 0x4000000 && walk(C)) continue;
+        #ifndef WALK
+        if (!walking && pc < 0x4000000) {
             if (C->id == 7) f = tab7[pc & 1][pc >> 10];
             else f = pc >= 0x2120c40 && pc < 0x21474c0 ? ovfind(pc) : (pc >= 0x21474c0 && pc < 0x2149000) || (pc >= 0x1ff82a0 && pc < 0x2000000) ? 0 : tab9[pc & 1][pc >> 10];   // module 7, and code the game copies into fast memory, only exist at run time
         }
+        #endif
         if (!f && C->id == 9 && ((pc >= 0x2120c40 && pc < 0x2400000) || (pc >= 0x1ff82a0 && pc < 0x2000000)) && !(pc & 1)) { step(C); continue; }
         if (!f) { fprintf(stderr, "stopped: no converted code at %08x%s\n", pc, pc & 1 ? " (Thumb: add this address to thumb.txt)" : ""); die(C); }
         f(C);
     }
 }
 void cpu_init(void) {
+    #ifndef WALK
     for (int i = 0; i < nchunks; i++) {
         const Chunk *k = &chunks[i];
         if (k->ov >= 0) tabov[k->ov][k->thumb][(k->lo - OVLO) >> 10] = k->fn;
         else if (k->cpu == 7) tab7[k->thumb][k->lo >> 10] = k->fn;
         else tab9[k->thumb][k->lo >> 10] = k->fn;
     }
+    #endif
     cpu9.mode = cpu7.mode = 0x13; cpu9.ioff = cpu7.ioff = 1;
 }
 
@@ -108,6 +123,7 @@ static u16 crc16(Cpu *C, u32 c, u32 a, u32 n) {
     return c;
 }
 void swi(Cpu *C, u32 n) {
+    if (on_stop) return;
     u32 *r = C->r, a, d, k;
     switch (n) {
     case 3: if ((s32)r[0] > 0) C->cyc -= (r[0] > 250000 ? 250000 : r[0]) * 4; r[0] = 0; return;   // 4 clocks a turn

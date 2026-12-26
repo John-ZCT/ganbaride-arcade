@@ -51,8 +51,8 @@ static void bg_text(Line *L, int e, int n, int y) {
         if ((int)(X >> 3) != last) { last = X >> 3; en = *(u16 *)bgp(e, sb + (X >> 3 & 31) * 2 + (X > 255 ? 0x800 : 0)); py = en >> 11 & 1 ? 7 - (y & 7) : y & 7; if (lettering) T = zh_tile(bgp(e, cb + (en & 1023) * (big ? 64 : 32)), big ? 64 : 32); row = bgp(e, cb + (en & 1023) * (big ? 64 : 32) + py * (big ? 8 : 4)); }
         if (en >> 10 & 1) px = 7 - px;
         if (T) letter(L, n, x, T, py * 8 + px, big ? ep ? ep + (en >> 12) * 256 : pl : pl + (en >> 12) * 16, en >> 10 & 3, 0, 0);
-        if (big) { i = T ? T[py * 8 + px] : row[px]; out[x] = !i ? 0 : OPAQUE | c15(ep ? ep[(en >> 12) * 256 + i] : pl[i]); }
-        else { i = T ? T[py * 8 + px] : row[px >> 1] >> (px & 1) * 4 & 15; out[x] = !i ? 0 : OPAQUE | c15(pl[(en >> 12) * 16 + i]); }
+        if (big) { i = row[px] ^ (T ? T[py * 8 + px] : 0); out[x] = !i ? 0 : OPAQUE | c15(ep ? ep[(en >> 12) * 256 + i] : pl[i]); }
+        else { i = row[px >> 1] >> (px & 1) * 4 & 15 ^ (T ? T[py * 8 + px] : 0); out[x] = !i ? 0 : OPAQUE | c15(pl[(en >> 12) * 16 + i]); }
     }
 }
 static void bg_affine(Line *L, int e, int n, int ext) {
@@ -108,7 +108,7 @@ static void sprites(Line *L, int e, int ly) {
                 u32 a = base + (v >> 3) * stride + (u >> 3) * ts; int p = big ? *obp(e, a + (v & 7) * 8 + (u & 7)) : *obp(e, a + (v & 7) * 4 + ((u & 7) >> 1)) >> (u & 1) * 4 & 15;
                 if (lettering && !aff && mode != 2) {
                     if (a != seen) T = zh_tile(obp(e, a), ts), seen = a;
-                    if (T) { p = T[(v & 7) * 8 + (u & 7)]; if (!L->lets[4] || !L->let[4][x].b || L->let[4][x].prio > prio) letter(L, 4, x, T, (v & 7) * 8 + (u & 7), ep ? ep : big ? pl : pl + pn * 16, a1 >> 12 & 3, prio, mode == 1); }
+                    if (T) { p ^= T[(v & 7) * 8 + (u & 7)]; if (!L->lets[4] || !L->let[4][x].b || L->let[4][x].prio > prio) letter(L, 4, x, T, (v & 7) * 8 + (u & 7), ep ? ep : big ? pl : pl + pn * 16, a1 >> 12 & 3, prio, mode == 1); }
                 }
                 if (!p) continue;
                 if (mode == 2) { owin[x] = 1; continue; }

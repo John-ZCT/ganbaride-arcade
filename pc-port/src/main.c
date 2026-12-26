@@ -60,17 +60,19 @@ static int fail(const char *m) { SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, 
 int main(int argc, char **argv) {
     char path[1024], save_[1024], set[1024]; const char *base = SDL_GetBasePath(), *file = 0; SDL_PathInfo there; int side = 0; char pin[8] = "";
     SDL_snprintf(path, sizeof path, "%sarcade.exe", base); arcade = SDL_GetPathInfo(path, &there);     // the folder of the arcade version has this program in it, with its own saved game and settings
-    for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--boss")) arcade = 2; else if (!strcmp(argv[i], "--book")) arcade = 3; else if (!strcmp(argv[i], "--host")) side = 1; else if (!strcmp(argv[i], "--join") && i + 1 < argc) side = 2, SDL_strlcpy(pin, argv[++i], sizeof pin); else if (strncmp(argv[i], "--", 2)) file = argv[i];
+    for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--solo")) arcade = 1; else if (!strcmp(argv[i], "--boss")) arcade = 2; else if (!strcmp(argv[i], "--book")) arcade = 3; else if (!strcmp(argv[i], "--host")) side = 1; else if (!strcmp(argv[i], "--join") && i + 1 < argc) side = 2, SDL_strlcpy(pin, argv[++i], sizeof pin); else if (strncmp(argv[i], "--", 2)) file = argv[i];
     if (side) arcade = 1;
     const char *title = arcade ? "GanbaRide Arcade" : "GanbaRide"; wchar_t one[1024]; int k_ = 0; MultiByteToWideChar(CP_UTF8, 0, base, -1, one, 1024); for (; one[k_]; k_++) if (one[k_] == '\\') one[k_] = '/';
     CreateMutexW(0, 0, one); if (GetLastError() == ERROR_ALREADY_EXISTS) { HWND h = FindWindowA(0, title); if (h) SetForegroundWindow(h); return 0; }      // two at once from one folder would overwrite each other's saved game
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) return fail(SDL_GetError());
     SDL_snprintf(set, sizeof set, "%ssettings.ini", base); MultiByteToWideChar(CP_UTF8, 0, set, -1, ini, 1024); settings();
     if (file) SDL_snprintf(path, sizeof path, "%s", file);
-    else { char up[1024]; int n = 0; char **g = 0; for (int i = 0; i < 2 && !n; i++) SDL_snprintf(up, sizeof up, i ? "%s.." : "%s", base), g = SDL_GlobDirectory(up, "*.nds", 0, &n); if (!g || !n) return fail("Put the game's .nds file beside this program or in the folder above it, or drop it onto the program."); SDL_snprintf(path, sizeof path, "%s/%s", up, g[0]); SDL_free(g); }
+    else { char up[1024]; int n = 0; char **g = 0; for (int i = 0; i < 2 && !n; i++) SDL_snprintf(up, sizeof up, i ? "%s.." : "%s", base), g = SDL_GlobDirectory(up, "*.nds", 0, &n); if (!g || !n) return fail(japanese ? "ゲームの .nds ファイルをこのプログラムと同じフォルダーか、一つ上のフォルダーに置いてください。" : "請將遊戲的 .nds 檔案放在這個程式的資料夾，或者上一層的資料夾。"); SDL_snprintf(path, sizeof path, "%s/%s", up, g[0]); SDL_free(g); }
     size_t n = 0; FILE *f = fopen(path, "rb"); if (f) { fseek(f, 0, SEEK_END); n = ftell(f); rewind(f); rom = malloc(n); if (rom && fread(rom, 1, n, f) != n) n = 0; fclose(f); } romsize = (u32)n;
-    if (!rom || n < 0x4000000 || memcmp(rom + 12, "B8RJ", 4)) return fail("This program only runs Kamen Rider Battle: GanbaRide - Card Battle Taisen (B8RJ).");
-    char zh[1024]; SDL_snprintf(zh, sizeof zh, "%szh-hant.dat", base); if (!japanese) zh_load(zh);        // stays Japanese without this file
+    if (!rom || n < 0x4000000 || memcmp(rom + 12, "B8RJ", 4)) return fail(japanese ? "このプログラムで動くのは『仮面ライダーバトル ガンバライド カードバトル大戦』（B8RJ）だけです。" : "這個程式只能執行《Kamen Rider Battle: GanbaRide – Card Battle Taisen》（B8RJ）。");
+    char zh[1024]; static const char *const data[] = {"zh-hant.dat", "zh-hant-menus.dat"}; int have_ = 0;        // the second one leaves the texts of the story and the cards in Japanese
+    for (int i = 0; i < 2 && !japanese && !have_; i++) SDL_snprintf(zh, sizeof zh, "%s%s", base, data[i]), have_ = zh_load(zh);        // stays Japanese without these files
+    SDL_snprintf(zh, sizeof zh, "%sja.dat", base); if (japanese && arcade) zh_load(zh);
     SDL_snprintf(zh, sizeof zh, "%scards-hd.dat", base); if (!japanese && sharpcards) cards_load(zh);        // their print is Chinese
     SDL_snprintf(save_, sizeof save_, "%s%s.sav", base, arcade ? "arcade" : "ganbaride"); verbose = SDL_getenv("GB_VERBOSE") != 0;
     if (side) { SDL_DetachThread(SDL_CreateThread(listen_, "listen", 0)); if (!lobby(side, pin, tell, &cancel)) return 1; }

@@ -4,6 +4,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/README.zh-Hant.md
 !/pc-port/
 /pc-port/*
 !/pc-port/src/

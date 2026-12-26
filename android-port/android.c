@@ -104,7 +104,7 @@ J(jboolean, start, jstring rom_, jstring save_, jstring log_, jobject am, jboole
     if (!rom || n < 0x4000000 || memcmp(rom + 12, "B8RJ", 4)) { free(rom); rom = 0; return 0; }
     p = (*e)->GetStringUTFChars(e, log_, 0); if (freopen(p, "w", stderr)) setvbuf(stderr, 0, _IONBF, 0); (*e)->ReleaseStringUTFChars(e, log_, p);
     setenv("KMP_BLOCKTIME", "0", 1); setenv("KMP_AFFINITY", "disabled", 1);             // before the first use: do not keep the processor busy while waiting
-    assets = AAssetManager_fromJava(e, (*e)->NewGlobalRef(e, am)); if (chinese) fprintf(stderr, "Chinese: %d, ", zh_load("zh-hant.dat")), fprintf(stderr, "cards: %d\n", cards_load("cards-hd.dat"));
+    assets = AAssetManager_fromJava(e, (*e)->NewGlobalRef(e, am)); if (!chinese) fprintf(stderr, "Japanese: %d\n", zh_load("ja.dat")); else fprintf(stderr, "Chinese: %d, ", zh_load("zh-hant.dat") || zh_load("zh-hant-menus.dat")), fprintf(stderr, "cards: %d\n", cards_load("cards-hd.dat"));      // the second one leaves the texts of the story and the cards in Japanese
     arcade = mode; cpu_init(); p = (*e)->GetStringUTFChars(e, save_, 0); hw_init(strdup(p)); (*e)->ReleaseStringUTFChars(e, save_, p);
     pthread_t t; pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 16 << 20); running = !pthread_create(&t, &a, game, 0) && !pthread_create(&t, &a, view, 0); return running;
 }

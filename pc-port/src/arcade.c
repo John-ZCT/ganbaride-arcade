@@ -34,7 +34,7 @@ static int book_hook(Cpu *C) {
     u32 *r = C->r; const u32 back = r[14];
     switch (C->pc) {
     case 0x204c6b4:                                                             // goes to step r[1]
-        if (back == 0x204cb18) { book = r[0]; fifth = skill = only = 0; if (zh_on) wr16(C, book + 0x6bec, 5), wr16(C, book + 0x6bf0, 20); }      // the first one. The names of the new rows are only in Chinese
+        if (back == 0x204cb18) { book = r[0]; fifth = skill = only = 0; if (zh_page) wr16(C, book + 0x6bec, 5), wr16(C, book + 0x6bf0, 20); }      // the first one. The names of the new rows come from zh-hant.dat or ja.dat
         if (back == 0x205c06c) {                                                // the category that was chosen. The new ones are the list of all cards, with fewer cards
             const int now = r[1] > 17 ? r[1] - 17 : 0; if (now) r[1] = 5;
             if (now != skill) wr16(C, r[0] + 0x278, 0), wr16(C, r[0] + 0x27e, 0); skill = now;       // from its beginning

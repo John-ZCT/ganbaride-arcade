@@ -1,9 +1,11 @@
-"""Build pc-port/zh-hant.dat from the CSVs: translated archives plus the Chinese glyph sheet. ganbaride.exe loads it if present.
-usage: python -X utf8 build_pc.py <rom>
+"""Build pc-port/zh-hant.dat from the CSVs: what changes in the game's archives, plus the Chinese glyph sheet. ganbaride.exe loads it if present.
+And pc-port/ja.dat: the same for the game in Japanese, only the names of the rows that the arcade version adds to the card book.
+Both hold only what is different from the game file, never the game's own data; src/zh.c puts the two together while the game runs.
+usage: python -X utf8 build_pc.py <rom> [menus]     menus = without the texts of the story and the cards, as zh-hant-menus.dat
 Every Chinese character gets a 2-byte code no Japanese text or font uses; src/zh.c draws those codes from the sheet."""
 import struct, sys, os, glob, csv, hashlib, re, itertools, multiprocessing
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, H + '/../rom-analysis']
-import ndsfs, gametext, build_rom, spr3d
+import ndsfs, gametext, build_rom, spr3d, paz
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 PAZ = H + '/../rom-analysis/extracted/paz/'
@@ -84,13 +86,13 @@ def wrap(s, n=14):
         out.append(line)
     return out
 
-def card_rows():
+def card_rows(menus=''):
     """the card texts; the public source code comes without them, then they stay Japanese"""
-    return list(csv.DictReader(open(H + '/cards.csv', encoding='utf-8'))) if os.path.exists(H + '/cards.csv') else []
+    return list(csv.DictReader(open(H + '/cards.csv', encoding='utf-8'))) if os.path.exists(H + '/cards.csv') and not menus else []
 
-def cards(d, enc):
+def cards(d, enc, menus=''):
     """CardComment.bin with the texts of cards.csv. Each text is laid out again in the bytes of the Japanese one: lines, line breaks, then empty text commands"""
-    zh = {r['ja']: r['zh'] for r in card_rows() if r['zh']}; b = bytearray(d); n = 0; NL = struct.pack('<3I', gametext.MSG, 0, 0); T = struct.pack('<I', gametext.TEXT)
+    zh = {r['ja']: r['zh'] for r in card_rows(menus) if r['zh']}; b = bytearray(d); n = 0; NL = struct.pack('<3I', gametext.MSG, 0, 0); T = struct.pack('<I', gametext.TEXT)
     for _, g in itertools.groupby(gametext.rows(d), lambda x: x['box']):
         g = list(g); t = zh.get(''.join(x['ja'] for x in g)); n += bool(t)
         if not t: continue
@@ -116,14 +118,14 @@ def lettering(new, HD, pixels):
     words = np.concatenate(words).astype('<u4').tobytes(); print(len(pic), 'pictures with large letters,', len(words) >> 20, 'MB'); return b'HDTX' + struct.pack('<3I', len(pic), len(blocks), len(words) // 4) + head + b''.join(blocks) + words
 
 def tiles(new, HD, TILES, pixels):
-    """the same for the 8 x 8 tiles of the 2D pictures: key, the 64 values without the letter, 64 blocks"""
-    out = {t: (c.ravel(), b.reshape(64, 16)) for t, (c, b) in TILES.items()}
+    """the same for the 8 x 8 tiles of the 2D pictures: key, what turns its 64 values into those without the letter (xor), 64 blocks"""
+    out = {t: (c.ravel() ^ np.frombuffer(t, 'u1').repeat(2) >> [0, 4] * 32 & 15, b.reshape(64, 16)) for t, (c, b) in TILES.items()}      # these have 16 colours, two in a byte
     for n, t in new.items():
         if not n.endswith('.char') or t not in HD: continue
         fmt, w, h, _, _, _, px, ps = struct.unpack_from('<3H5I', t, 6); size = {3: 32, 4: 64}[fmt]; cut = lambda a: a.reshape(h // 8, 8, w // 8, 8, -1).swapaxes(1, 2).reshape(w * h // 64, 64, -1)
         v, c, b = cut(pixels(t)[0]), cut(HD[t][0]), cut(HD[t][1].reshape(h, w, 16))
         for i in np.nonzero((v != c).any((1, 2)) | b.any((1, 2)))[0]:
-            if i * size < ps: out.setdefault(t[px + i * size:px + i * size + size], (c[i], b[i]))
+            if i * size < ps: out.setdefault(t[px + i * size:px + i * size + size], (c[i] ^ v[i], b[i]))
     def key(t):
         k = len(t)
         for v, in struct.iter_unpack('<Q', t): k = (k ^ v) * 0x9e3779b97f4a7c15 & 0xffffffffffffffff; k ^= k >> 29
@@ -131,14 +133,46 @@ def tiles(new, HD, TILES, pixels):
     out.pop(bytes(32), 0); out.pop(bytes(64), 0); print(len(out), 'tiles with large letters'); assert len(out) < 16384
     return b'HDTL' + struct.pack('<I', len(out)) + b''.join(struct.pack('<Q', key(t)) + c.astype('u1').tobytes() + b.astype('u1').tobytes() for t, (c, b) in out.items())
 
-def main(rom, to=H + '/../pc-port/zh-hant.dat'):
-    d = open(rom, 'rb').read(); fid = {p: f for p, f, a, z in ndsfs.files(d)}; raw = {p: d[a:a+z] for p, f, a, z in ndsfs.files(d)}
-    text = {os.path.basename(p)[:-4]: list(csv.DictReader(open(p, encoding='utf-8-sig', newline=''))) for p in sorted(glob.glob(H + '/text/*.csv'))}
+def check(b):
+    """src/zh.c leaves an archive alone if the game file has another one there"""
+    k = len(b)
+    for v, in struct.iter_unpack('<Q', b + b'\0' * (-len(b) % 8)): k = (k ^ v) * 0x9e3779b97f4a7c15 & 0xffffffffffffffff; k ^= k >> 29
+    return k & 0xffffffff
+
+def steps(old, new):
+    """what makes new from old: its size, then again and again how many bytes stay, how many follow here, and those"""
+    def num(v):
+        o = b''
+        while v > 127: o += bytes((v & 127 | 128,)); v >>= 7
+        return o + bytes((v,))
+    k = min(len(old), len(new)); a, b = (np.frombuffer(x[:k], 'u1') for x in (old, new)); at = np.concatenate([np.nonzero(a != b)[0], np.arange(k, len(new))]); o = num(len(new)); p = 0
+    for r in np.split(at, np.nonzero(np.diff(at) > 3)[0] + 1) if len(at) else []: o += num(int(r[0]) - p) + num(int(r[-1]) + 1 - int(r[0])) + new[r[0]:r[-1] + 1]; p = int(r[-1]) + 1
+    return o + num(len(new) - p) + num(0)
+
+def pack(b, files):
+    """an archive: check of the old one, size of the new one, and [(place of a changed file in it, steps)]"""
+    old = paz.pack(paz.lzs(b)); return check(b), len(build_rom.repack(b, files)), [(i, steps(x, files[n])) for i, (n, _, x) in enumerate(old) if n in files]
+
+def difference(rom, change, codes, sample, tail, to):
+    d = open(rom, 'rb').read(); all_ = {os.path.basename(p)[:-4]: (f, d[a:a+z]) for p, f, a, z in ndsfs.files(d) if p.endswith('.paz')}; todo = sorted((a, f) for a, f in change.items() if a in all_)
+    with multiprocessing.Pool(8) as p: out = p.starmap(pack, [(all_[a][1], f) for a, f in todo], 4)
+    files, blob, head, refs = {}, b'', b'', []
+    for (a, _), (c, n, use) in zip(todo, out):
+        head += struct.pack('<5I', all_[a][0], c, n, len(refs), len(use))
+        for i, s in use:
+            if s not in files: files[s] = len(blob); blob += s
+            refs.append((i, files[s]))
+    base = 84 + len(head) + 8 * len(refs); blob += b'\0' * (-len(blob) % 4); refs = b''.join(struct.pack('<2I', i, base + f) for i, f in refs)
+    o = b'ZHG2' + struct.pack('<4I', len(todo), codes, base + len(blob), len(tail)) + sample + head + refs + blob + tail
+    open(to, 'wb').write(o); print(os.path.basename(to) + ':', len(todo), 'archives changed,', len(files), 'files in them,', len(o), 'bytes')
+
+def main(rom, menus=''):
+    text = {os.path.basename(p)[:-4]: list(csv.DictReader(open(p, encoding='utf-8-sig', newline=''))) for p in sorted(glob.glob(H + '/text/*.csv')) if not menus}
     wide = str.maketrans({chr(i): chr(i + 0xfee0) for i in range(0x21, 0x7f)} | {' ': '\u3000'})                # the story font has no half-width letters
     for r in text.values():
         for x in r: x['zh'] = x['zh'].translate(wide)
     text = {n: r for n, r in text.items() if n.startswith('ad')}
-    comment = open(PAZ + 'ycard/CardComment.bin', 'rb').read(); card = ''.join(r['zh'] for r in card_rows())
+    comment = open(PAZ + 'ycard/CardComment.bin', 'rb').read(); card = ''.join(r['zh'] for r in card_rows(menus))
     orig = font_codes(PAZ + 'adv_cmn0/adv_font.bin')
     used = orig | {s.encode('cp932')[i:i+2] for r in text.values() for x in [*r, *gametext.rows(comment)] for s in re.findall('[^ -~\uff61-\uff9f]+', x['ja']) for i in range(0, len(s) * 2, 2)}
     keep = {b.decode('cp932') for b in orig if not '\u4e00' <= b.decode('cp932') <= '\u9fff'} | {'\u3000'}   # letters, digits, punctuation: the game's own
@@ -160,16 +194,11 @@ def main(rom, to=H + '/../pc-port/zh-hant.dat'):
         ch = [(int(x['id'], 16), enc(x['zh'])) for x in r if x['zh']]
         if ch: swap(n + '.bin', gametext.put(open(place[n + '.bin'][0], 'rb').read(), ch, lambda s, room: gametext.fit(s, room, FILLER)))
         if len(ch) < len(r): print(f'{n}: {len(r) - len(ch)} lines not translated')
-    import pictures; new, low, fine = labels(); new.update(pictures.menus()); new['CardComment.bin'] = cards(comment, enc); big = lettering(new, pictures.HD, pictures.pixels) + tiles(new, pictures.HD, pictures.TILES, pictures.pixels)
+    import pictures; new, low, fine = labels(); new.update(pictures.menus()); new['CardComment.bin'] = cards(comment, enc, menus); new = dict(sorted(new.items())); big = lettering(new, pictures.HD, pictures.pixels) + tiles(new, pictures.HD, pictures.TILES, pictures.pixels)
     for n, b in new.items(): swap(n, b)
-    where = {os.path.basename(k)[:-4]: k for k in raw if k.endswith('.paz')}; job = [(where[a], files) for a, files in sorted(change.items()) if a in where]
-    with multiprocessing.Pool(8) as p: out = list(zip([fid[k] for k, _ in job], p.starmap(build_rom.repack, [(raw[k], files) for k, files in job], 4)))
-    print(len(out), 'archives changed')
     tex = open(PAZ + 'adv_cmn0/adv_font.tex', 'rb').read()[0x228:]; ctex = open(PAZ + 'ycard/card_font.tex', 'rb').read()[48:]
-    o = bytearray(b'ZHGB' + struct.pack('<2I', len(out), len(code)) + tex[0x3000:0x3040])
-    for f, b in out: o += struct.pack('<2I', f, len(b)) + b + b'\0' * (-len(b) % 4)
-    o += b''.join(code.values()) + b''.join(map(glyph, code)) + low + ctex[0x3200:0x3240]
-    o += b'HDGL' + b''.join(nibbles(smooth(c)) for c in [*font_table(PAZ + 'adv_cmn0/adv_font.bin'), *code]) + fine + b''.join(nibbles(smooth(c)) for c in font_table(PAZ + 'ycard/card_font.bin')[:256]) + big
-    open(to, 'wb').write(o); print(len(need), 'Chinese characters,', len(o), 'bytes')
+    tail = b''.join(code.values()) + b''.join(map(glyph, code)) + low + ctex[0x3200:0x3240]
+    tail += b'HDGL' + b''.join(nibbles(smooth(c)) for c in [*font_table(PAZ + 'adv_cmn0/adv_font.bin'), *code]) + fine + b''.join(nibbles(smooth(c)) for c in font_table(PAZ + 'ycard/card_font.bin')[:256]) + big
+    print(len(need), 'Chinese characters'); H_ = H + '/../pc-port/'; difference(rom, change, len(code), tex[0x3000:0x3040], tail, H_ + ('zh-hant-menus.dat' if menus else 'zh-hant.dat')); difference(rom, {'ycard': pictures.page_ja()}, 0, bytes(64), b'', H_ + 'ja.dat')
 
 if __name__ == '__main__': main(*sys.argv[1:3])

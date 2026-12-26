@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">GanbaRide</string>
+    <string name="choose">最初に一度だけゲームファイル（.nds）を選んでください。アプリの中にコピーされます。</string>
+    <string name="pick">ファイルを選ぶ</string>
+    <string name="copying">ゲームファイルをコピーしています…</string>
+    <string name="wrong">このファイルは使えません。『仮面ライダーバトル ガンバライド カードバトル大戦』（B8RJ）の .nds ファイルを選んでください。端末に 70 MB の空きも必要です。</string>
+    <string name="resume">ゲームに戻る</string>
+    <string name="quit">終了</string>
+    <string-array name="menu"><item>画面のボタンを表示</item><item>ボタンの振動</item><item>なめらかな動き（60 fps）</item><item>日本語／日文（ゲームを最初から始めます）</item></string-array>
+    <string name="app_arcade">GanbaRide アーケード版</string>
+    <string name="solo">ひとりで対戦</string>
+    <string name="solo_hint">第1弾から第9弾までと、相手の強さを選べます。「むずかしい」に勝つと EX ステージに進みます。</string>
+    <string name="boss">EX ボス戦</string>
+    <string name="boss_hint">カードを選んだら、その弾の EX ボスにすぐ挑戦します。</string>
+    <string name="host">ルームを作る</string>
+    <string name="host_hint">PIN が表示されます。友だちが入力すると対戦できます。</string>
+    <string name="join">参加する</string>
+    <string name="join_hint">友だちの PIN（数字 6 けた）を入力します。</string>
+    <string name="book">カードブック</string>
+    <string name="book_hint">すべてのカードを見て、おきにいりに登録できます。カード選びでそのまま使えます。</string>
+    <string name="opening">ルームを開いています…</string>
+    <string name="wait">この PIN を友だちに伝えてください。参加を待っています…</string>
+    <string name="lan">インターネットの接続サーバーにつながりません。今は同じ Wi-Fi の友だちとだけ対戦できます。接続を続けています…</string>
+    <string name="slow">友だちが見つかりましたが、接続が遅すぎます。接続を続けています…</string>
+    <string name="search">ルームを探しています…</string>
+    <string name="none">ルームがまだ見つかりません。PIN と、友だちのルームが開いているかを確認してください。探し続けています…</string>
+    <string name="found">友だちが見つかりました。接続しています…</string>
+    <string name="old">友だちとゲームのバージョンが違います。同じバージョンを使ってください。</string>
+    <string name="cancel">キャンセル</string>
+    <string name="lost">友だちが退出したか、接続が切れました。</string>
+    <string name="back">スタート画面へ</string>
+    <string name="other">以中文顯示</string>
+</resources>

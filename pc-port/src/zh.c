@@ -1,26 +1,76 @@
-// Traditional Chinese: loads zh-hant.dat (made by zh-hant/build_pc.py), swaps in the translated archives, and gives the
+// Traditional Chinese: loads zh-hant.dat (made by zh-hant/build_pc.py), which holds only what is different from the game file, and gives the
 // story font extra rows. The game's font image has 16 rows; the lookup returns row 16 and up, and texel() reads those from here.
 // The names and place labels work the same way: build_pc.py points their sprites at rows 256 and up of their picture.
 #include "hw.h"
-static u8 *sheet, *low, *hd, *big, *tiles, sample[64]; static u16 find[0x8000]; static u16 slot[0x10000]; static u32 cells; int zh_on;
+static u8 *sheet, *low, *hd, *big, *tiles, sample[64]; static u16 find[0x8000]; static u16 slot[0x10000]; static u32 cells; int zh_on, zh_page;
+
+// ---- the changed archives. They get places behind the end of the game file and are put together there when the game first reads them ----
+typedef struct { u32 id, check, size, first, n; } Arc;                          // n changed files in it, the first one at ref[first]
+typedef struct { u32 file, steps; } Ref;
+static const u8 *data; static const Arc *arc; static const Ref *ref; static u32 narc, (*at)[3]; u32 zh_from = ~0u;     // at: where the old one is, the new one, and whether that is done
+static u32 number(const u8 **p) { u32 v = 0; for (int i = 0;; i += 7) { const u8 b = *(*p)++; v |= (u32)(b & 127) << i; if (b < 128) return v; } }
+static u16 *open_lzs(const u8 *b, u32 *size) {                                    // see rom-analysis/paz.py
+    *size = R32(b, 16); const u32 n = (*size + 1) / 2; u16 *o = malloc(n * 2 + 16); const u8 *q = b + R32(b, 8), *lit = b + R32(b, 12); if (!o) exit(1);
+    for (u32 i = 0; i < n;) { u32 f = R16(q, 0); q += 2;
+        for (int k = 0; k < 16 && i < n; k++, f >>= 1) if (f & 1) o[i++] = R16(lit, 0), lit += 2; else { const u32 w = R16(q, 0); q += 2; for (u32 l = (w & 7) + 1; l-- && i < n; i++) o[i] = o[i - (w >> 3)]; } }
+    return o;
+}
+static u32 pack_lzs(const u16 *h, u32 size, const u8 *head, u8 *out) {            // step by step like compress() in zh-hant/build_rom.py, so that the size is the one it found
+    const u32 n = (size + 1) / 2, start = R32(head, 8); static __thread s32 last[0x10000]; s32 *prev = malloc(n * 4 + 4); u16 *lit = malloc(n * 2 + 2), *flags = 0; u32 nl = 0, at = 0; u8 *q = out + start; if (!prev || !lit) exit(1); memset(last, 0xff, sizeof last);
+    #define PAIR(k) ((u16)(h[k] * 0x9e37u ^ h[(k) + 1] * 0x79b1u))
+    for (u32 i = 0; i < n; at++) {
+        if (at % 16 == 0) flags = (u16 *)q, *flags = 0, q += 2;
+        u32 best = 0, dist = 0;
+        if (i + 1 < n) for (s32 j = last[PAIR(i)], tries = 64; j >= 0 && i - j <= 0x1fff && tries; j = prev[j]) {
+            if (h[j] != h[i] || h[j + 1] != h[i + 1]) continue;
+            u32 l = 2; while (l < 8 && i + l < n && h[j + l] == h[i + l]) l++;
+            if (l > best) best = l, dist = i - j;
+            if (l == 8) break; tries--;
+        }
+        if (best) R16(q, 0) = dist << 3 | (best - 1), q += 2; else *flags |= 1 << at % 16, lit[nl++] = h[i], best = 1;
+        for (u32 k = i; k < i + best; k++) if (k + 1 < n) prev[k] = last[PAIR(k)], last[PAIR(k)] = k;
+        i += best;
+    }
+    memcpy(out, head, start); const u32 lo = q - out; memcpy(q, lit, nl * 2); R32(out, 12) = lo; R32(out, 16) = size; R32(out, 20) = lo + nl * 2; free(prev); free(lit); return lo + nl * 2;
+}
+static void build(u32 i) {
+    const Arc *a = &arc[i]; const u8 *from = rom + at[i][0]; u32 size, room; u8 *old = (u8 *)open_lzs(from, &size); const u32 dir = R32(old, 12), files = R32(old, 16); room = size + files * 16 + 16;
+    for (u32 k = 0; k < a->n; k++) { const u8 *p = data + ref[a->first + k].steps; room += number(&p); }
+    u8 *o = calloc(room + 16, 1); if (!o) exit(1); u32 end = R32(old, dir); memcpy(o, old, end);
+    for (u32 f = 0; f < files; f++) {                                           // one after the other, each at a multiple of 16
+        const u8 *s = old + R32(old, dir + f * 32), *p = 0; u32 n = R32(old, dir + f * 32 + 4); if (f) end = (end + 15) & ~15u; u8 *t = o + end;
+        for (u32 k = 0; k < a->n; k++) if (ref[a->first + k].file == f) p = data + ref[a->first + k].steps;
+        if (!p) memcpy(t, s, n); else { n = number(&p); for (u32 x = 0; x < n;) { u32 l = number(&p); memcpy(t + x, s + x, l); x += l; l = number(&p); memcpy(t + x, p, l); x += l; p += l; } }
+        R32(o, dir + f * 32) = end; R32(o, dir + f * 32 + 4) = n; end += n;
+    }
+    R32(o, 20) = end; u8 *z = malloc(end * 2 + R32(from, 8) + 64); if (!z) exit(1);
+    const u32 n = pack_lzs((u16 *)o, end, from, z); if (n != a->size) fprintf(stderr, "archive %u: %u bytes, not %u\n", a->id, n, a->size); memcpy(rom + at[i][1], z, n < a->size ? n : a->size); free(z); free(o); free(old); at[i][2] = 1;
+}
+void zh_need(u32 a) {                                                          // the game reads at place a, behind zh_from
+    static u32 i; if (i >= narc || a < at[i][1] || (i + 1 < narc && a >= at[i + 1][1])) { u32 lo = 0, hi = narc; while (hi - lo > 1) { const u32 m = (lo + hi) / 2; if (a >= at[m][1]) lo = m; else hi = m; } i = lo; }
+    if (!at[i][2]) build(i);
+}
 int zh_load(const char *path) {
     FILE *f = data_open(path); if (!f) return 0;
-    fseek(f, 0, SEEK_END); u32 n = ftell(f), p = 76, end = (romsize + 0x1ff) & ~0x1ffu; rewind(f); u8 *b = malloc(n); int ok = b && fread(b, 1, n, f) == n; fclose(f);
-    if (!ok || n < 76 || memcmp(b, "ZHGB", 4)) { free(b); return 0; }
-    u32 nf = R32(b, 4), ng = R32(b, 8), fat = R32(rom, 0x48), files = R32(rom, 0x4c) / 8; u8 *r = realloc(rom, end + n + 0x200 * nf); if (!r) { free(b); return 0; }
-    rom = r; memcpy(sample, b + 12, 64);
-    for (u32 i = 0; i < nf; i++) {
-        if (p + 8 > n) return 0;
-        u32 id = R32(b, p), z = R32(b, p + 4); p += 8; if (id >= files || z > n - p) return 0;
-        memcpy(rom + end, b + p, z); R32(rom, fat + id * 8) = end; R32(rom, fat + id * 8 + 4) = end + z; end = (end + z + 0x1ff) & ~0x1ffu; p += (z + 3) & ~3u;
+    fseek(f, 0, SEEK_END); const u32 n = ftell(f); rewind(f); u8 *b = malloc(n + 8); const int ok = b && fread(b, 1, n, f) == n; fclose(f);
+    if (!ok || n < 84 || memcmp(b, "ZHG2", 4)) { free(b); return 0; }
+    const u32 na = R32(b, 4), ng = R32(b, 8), p = R32(b, 12), left = R32(b, 16), fat = R32(rom, 0x48), files = R32(rom, 0x4c) / 8; u32 end = (romsize + 0x1ff) & ~0x1ffu, all = end;
+    if (p > n || n - p != left || 84 + na * 20ull > p) { free(b); return 0; }
+    data = b; arc = (const Arc *)(b + 84); ref = (const Ref *)(arc + na); at = calloc(na + 1, sizeof *at); for (u32 i = 0; i < na; i++) all += arc[i].size + 0x1ff & ~0x1ffu;
+    u8 *r = realloc(rom, all); if (!r || !at) { free(b); return 0; } rom = r; memcpy(sample, b + 20, 64);
+    for (u32 i = 0; i < na; i++) {
+        const u32 e = fat + arc[i].id * 8; u32 a = 0, z = 0; if (arc[i].id < files) a = R32(rom, e), z = R32(rom, e + 4) - a; u64 h = z; at[i][0] = a; at[i][1] = end; at[i][2] = 1;
+        if (a < romsize && z <= romsize - a) for (u32 k = 0; k < z; k += 8) { u64 v = 0; memcpy(&v, rom + a + k, z - k < 8 ? z - k : 8); h = (h ^ v) * 0x9e3779b97f4a7c15u; h ^= h >> 29; }
+        if (!z || (u32)h != arc[i].check) { fprintf(stderr, "archive %u is another one in this game file\n", arc[i].id); continue; }        // that one stays as it is
+        R32(rom, e) = end; R32(rom, e + 4) = end + arc[i].size; at[i][2] = 0; end += arc[i].size + 0x1ff & ~0x1ffu;
     }
-    const u32 small = ng * 130 + 128 + 0x8000, fine = 4 + (512 + ng + 256 + 256) * 2048; if (ng > 111 * 32 || n - p != small && n - p < small + fine + 16) return 0;
-    if (n - p != small) { big = b + p + small + fine; const u64 z = 16 + 16ull * R32(big, 4) + 16ull * R32(big, 8) + 4ull * R32(big, 12), left = n - p - small - fine; if (memcmp(big, "HDTX", 4) || left < z + 8) { big = 0; return 0; }
-        u8 *t = big + z; const u32 nt = R32(t, 4); if (memcmp(t, "HDTL", 4) || nt > 0x4000 || left != z + 8 + nt * 1096ull) { big = 0; return 0; }
-        for (u32 i = 0; i < nt; i++) { u32 k = R32(t, 8 + i * 1096) & 0x7fff; while (find[k]) k = (k + 1) & 0x7fff; find[k] = i + 1; }
-        tiles = t + 8; }
-    romsize = end; for (u32 i = 0; i < ng; i++) slot[R16(b, p + i * 2)] = 512 + i;
-    sheet = b + p + ng * 2; low = sheet + ng * 128; cells = 512 + ng; hd = n - p == small ? 0 : b + p + small + 4; return zh_on = 1;
+    zh_from = na ? at[0][1] : ~0u; narc = na; romsize = end; zh_page = 1; if (!left) return 1;                    // the Japanese one ends here
+    const u32 small = ng * 130 + 128 + 0x8000, fine = 4 + (512 + ng + 256 + 256) * 2048; if (ng > 111 * 32 || left < small + fine + 16) return 0;
+    big = b + p + small + fine; const u64 z = 16 + 16ull * R32(big, 4) + 16ull * R32(big, 8) + 4ull * R32(big, 12), rest = left - small - fine; if (memcmp(big, "HDTX", 4) || rest < z + 8) { big = 0; return 0; }
+    u8 *t = big + z; const u32 nt = R32(t, 4); if (memcmp(t, "HDTL", 4) || nt > 0x4000 || rest != z + 8 + nt * 1096ull) { big = 0; return 0; }
+    for (u32 i = 0; i < nt; i++) { u32 k = R32(t, 8 + i * 1096) & 0x7fff; while (find[k]) k = (k + 1) & 0x7fff; find[k] = i + 1; }
+    tiles = t + 8; for (u32 i = 0; i < ng; i++) slot[R16(b, p + i * 2)] = 512 + i;
+    sheet = b + p + ng * 2; low = sheet + ng * 128; cells = 512 + ng; hd = b + p + small + 4; return zh_on = 1;
 }
 // Stands in for the game's character lookup at 0203b21c: r0 = font, r1 = character code, returns column | row << 8
 int zh_glyph(Cpu *C) {
@@ -46,7 +96,7 @@ const u32 *zh_letters(u64 key, u32 *runs, const u8 **blocks) {
     for (u32 i = 0; i < n; i++, h += 16) if (*(u64 *)h == key) { *runs = R32(h, 12); return (const u32 *)(*blocks + nb * 16) + R32(h, 8); }
     return 0;
 }
-// The same for a tile of the 2D pictures, n bytes long: its 64 values without the letter, then a block of 4 x 4 for each one. See tiles() in build_pc.py
+// The same for a tile of the 2D pictures, n bytes long: what turns its 64 values into those without the letter (xor), then a block of 4 x 4 for each one. See tiles() in build_pc.py
 const u8 *zh_tile(const u8 *t, int n) {
     if (!tiles) return 0;
     u64 h = n; for (int i = 0; i < n; i += 8) { h = (h ^ *(u64 *)(t + i)) * 0x9e3779b97f4a7c15u; h ^= h >> 29; }

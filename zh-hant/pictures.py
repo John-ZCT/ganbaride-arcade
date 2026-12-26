@@ -15,11 +15,12 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, H + '/../rom-analysis']
 import spr3d, build_pc
-DEFAULT = 14
+DEFAULT = 14; WEIGHT = [650]
 
 def font(size, _c={}):
-    if size not in _c: _c[size] = ImageFont.truetype('C:/Windows/Fonts/NotoSansHK-VF.ttf', round(size * 4)); _c[size].set_variation_by_axes([650])
-    return _c[size]
+    k = size, WEIGHT[0]
+    if k not in _c: _c[k] = ImageFont.truetype('C:/Windows/Fonts/NotoSansHK-VF.ttf', round(size * 4)); _c[k].set_variation_by_axes(WEIGHT)
+    return _c[k]
 
 def fine(c, _c={}):
     """a letter of the 12-pixel font drawn at 4 times the size at the same place, half-width ones narrower"""
@@ -238,6 +239,14 @@ def screens(rows):
 SAMPLES = {'story_map0': [*range(6), 113, *range(120, 124)], 'select2D': [11], 'mmenu_under0': range(13), 'menu_card': range(2), 'menu_card2': range(2), 'button3D': range(3), 'select3D': range(2), 'CF_scanUP01': [*range(34), *range(64, 70)], 'photoview': range(1), 'new_ver': range(2)}
 MORE = {'menu_card': [8, 9, 10, 11, 95, 96, 97, 98]}      # the arcade version's own page of the card book, see book() in pc-port/src/arcade.c
 SPARE = {'story_map0': [(16, 92, 224, 84), (0, 192, 224, 24)], 'menu_card2': [(192, 208, 32, 16)], 'menu_card': [(0, 48, 68, 16), (0, 128, 144, 16), (96, 144, 48, 16), (224, 112, 32, 16)]}
+
+def page_ja():
+    """the same rows for the game in Japanese, in all the places of the picture that nothing uses"""
+    n = 'menu_card'; d, t = (open(build_pc.PAZ + 'ycard/' + n + e, 'rb').read() for e in ('.spr3d', '.tex')); free = np.ones((256, 256), bool); WEIGHT[0] = 900
+    for i, s in enumerate(spr3d.sprites(d)):
+        for p in s if i not in SAMPLES[n] else (): free[p[8]:p[8] + p[10], p[7]:p[7] + p[9]] = False
+    rows = [dict(file='ycard/' + n, id=124 + i, parts='', zh='スキル<0>（' + s + '）', size='', align='l', style='') for i, s in enumerate(['ゼンエイ', 'コウエイ', 'りょうほう', 'とくしゅ'] * 2)]
+    e, g = sprites(more(d, MORE[n]), t, rows, SAMPLES[n], [(x, y, 1, 1) for y, x in np.argwhere(free).tolist()]); WEIGHT[0] = 650; return {n + '.spr3d': e, n + '.tex': g}
 
 def names(only=''):
     """the pictures that hold one name, from names.csv: id, ja, zh, sub (rider form or skill effect). Files with the same picture all get the new one"""
