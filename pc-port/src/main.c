@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
     else { char up[1024]; int n = 0; char **g = 0; for (int i = 0; i < 2 && !n; i++) SDL_snprintf(up, sizeof up, i ? "%s.." : "%s", base), g = SDL_GlobDirectory(up, "*.nds", 0, &n); if (!g || !n) return fail(japanese ? "ゲームの .nds ファイルをこのプログラムと同じフォルダーか、一つ上のフォルダーに置いてください。" : "請將遊戲的 .nds 檔案放在這個程式的資料夾，或者上一層的資料夾。"); SDL_snprintf(path, sizeof path, "%s/%s", up, g[0]); SDL_free(g); }
     size_t n = 0; FILE *f = fopen(path, "rb"); if (f) { fseek(f, 0, SEEK_END); n = ftell(f); rewind(f); rom = malloc(n); if (rom && fread(rom, 1, n, f) != n) n = 0; fclose(f); } romsize = (u32)n;
     if (!rom || n < 0x4000000 || memcmp(rom + 12, "B8RJ", 4)) return fail(japanese ? "このプログラムで動くのは『仮面ライダーバトル ガンバライド カードバトル大戦』（B8RJ）だけです。" : "這個程式只能執行《Kamen Rider Battle: GanbaRide – Card Battle Taisen》（B8RJ）。");
-    char zh[1024]; static const char *const data[] = {"zh-hant.dat", "zh-hant-menus.dat"}; int have_ = 0;        // the second one leaves the texts of the story and the cards in Japanese
+    char zh[1024]; static const char *const data[] = {"zh-hant.dat", "zh-hant-menus.dat"}; int have_ = 0;        // the second one leaves the texts of the story in Japanese
     for (int i = 0; i < 2 && !japanese && !have_; i++) SDL_snprintf(zh, sizeof zh, "%s%s", base, data[i]), have_ = zh_load(zh);        // stays Japanese without these files
     SDL_snprintf(zh, sizeof zh, "%sja.dat", base); if (japanese && arcade) zh_load(zh);
     SDL_snprintf(zh, sizeof zh, "%scards-hd.dat", base); if (!japanese && sharpcards) cards_load(zh);        // their print is Chinese

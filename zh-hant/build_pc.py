@@ -1,7 +1,7 @@
 """Build pc-port/zh-hant.dat from the CSVs: what changes in the game's archives, plus the Chinese glyph sheet. ganbaride.exe loads it if present.
 And pc-port/ja.dat: the same for the game in Japanese, only the names of the rows that the arcade version adds to the card book.
 Both hold only what is different from the game file, never the game's own data; src/zh.c puts the two together while the game runs.
-usage: python -X utf8 build_pc.py <rom> [menus]     menus = without the texts of the story and the cards, as zh-hant-menus.dat
+usage: python -X utf8 build_pc.py <rom> [menus]     menus = without the texts of the story, as zh-hant-menus.dat
 Every Chinese character gets a 2-byte code no Japanese text or font uses; src/zh.c draws those codes from the sheet."""
 import struct, sys, os, glob, csv, hashlib, re, itertools, multiprocessing
 H = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [H, H + '/../rom-analysis']
@@ -86,13 +86,13 @@ def wrap(s, n=14):
         out.append(line)
     return out
 
-def card_rows(menus=''):
+def card_rows():
     """the card texts; the public source code comes without them, then they stay Japanese"""
-    return list(csv.DictReader(open(H + '/cards.csv', encoding='utf-8'))) if os.path.exists(H + '/cards.csv') and not menus else []
+    return list(csv.DictReader(open(H + '/cards.csv', encoding='utf-8'))) if os.path.exists(H + '/cards.csv') else []
 
-def cards(d, enc, menus=''):
+def cards(d, enc):
     """CardComment.bin with the texts of cards.csv. Each text is laid out again in the bytes of the Japanese one: lines, line breaks, then empty text commands"""
-    zh = {r['ja']: r['zh'] for r in card_rows(menus) if r['zh']}; b = bytearray(d); n = 0; NL = struct.pack('<3I', gametext.MSG, 0, 0); T = struct.pack('<I', gametext.TEXT)
+    zh = {r['ja']: r['zh'] for r in card_rows() if r['zh']}; b = bytearray(d); n = 0; NL = struct.pack('<3I', gametext.MSG, 0, 0); T = struct.pack('<I', gametext.TEXT)
     for _, g in itertools.groupby(gametext.rows(d), lambda x: x['box']):
         g = list(g); t = zh.get(''.join(x['ja'] for x in g)); n += bool(t)
         if not t: continue
@@ -172,7 +172,7 @@ def main(rom, menus=''):
     for r in text.values():
         for x in r: x['zh'] = x['zh'].translate(wide)
     text = {n: r for n, r in text.items() if n.startswith('ad')}
-    comment = open(PAZ + 'ycard/CardComment.bin', 'rb').read(); card = ''.join(r['zh'] for r in card_rows(menus))
+    comment = open(PAZ + 'ycard/CardComment.bin', 'rb').read(); card = ''.join(r['zh'] for r in card_rows())
     orig = font_codes(PAZ + 'adv_cmn0/adv_font.bin')
     used = orig | {s.encode('cp932')[i:i+2] for r in text.values() for x in [*r, *gametext.rows(comment)] for s in re.findall('[^ -~\uff61-\uff9f]+', x['ja']) for i in range(0, len(s) * 2, 2)}
     keep = {b.decode('cp932') for b in orig if not '\u4e00' <= b.decode('cp932') <= '\u9fff'} | {'\u3000'}   # letters, digits, punctuation: the game's own
@@ -194,7 +194,7 @@ def main(rom, menus=''):
         ch = [(int(x['id'], 16), enc(x['zh'])) for x in r if x['zh']]
         if ch: swap(n + '.bin', gametext.put(open(place[n + '.bin'][0], 'rb').read(), ch, lambda s, room: gametext.fit(s, room, FILLER)))
         if len(ch) < len(r): print(f'{n}: {len(r) - len(ch)} lines not translated')
-    import pictures; new, low, fine = labels(); new.update(pictures.menus()); new['CardComment.bin'] = cards(comment, enc, menus); new = dict(sorted(new.items())); big = lettering(new, pictures.HD, pictures.pixels) + tiles(new, pictures.HD, pictures.TILES, pictures.pixels)
+    import pictures; new, low, fine = labels(); new.update(pictures.menus()); new['CardComment.bin'] = cards(comment, enc); new = dict(sorted(new.items())); big = lettering(new, pictures.HD, pictures.pixels) + tiles(new, pictures.HD, pictures.TILES, pictures.pixels)
     for n, b in new.items(): swap(n, b)
     tex = open(PAZ + 'adv_cmn0/adv_font.tex', 'rb').read()[0x228:]; ctex = open(PAZ + 'ycard/card_font.tex', 'rb').read()[48:]
     tail = b''.join(code.values()) + b''.join(map(glyph, code)) + low + ctex[0x3200:0x3240]
