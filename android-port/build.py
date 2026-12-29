@@ -5,7 +5,7 @@ import subprocess, sys, os, glob, shutil, zipfile, secrets
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__)); os.chdir(H); P = '../pc-port/'
 SDK = os.environ.get('ANDROID_HOME') or os.environ['LOCALAPPDATA'] + '/Android/Sdk'; last = lambda p: sorted(glob.glob(f'{SDK}/{p}/*'), key=lambda x: [int(n) if n.isdigit() else 0 for n in os.path.basename(x).replace('-', '.').split('.')])[-1].replace('\\', '/')
-VERSION = 7
+VERSION, NAME = 8, '1.7.1'
 CC = last('ndk') + '/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe'; abi = 'x86_64' if 'x86_64' in sys.argv else 'arm64-v8a'; test = 'test' in sys.argv; release = 'release' in sys.argv; ar = 'arcade' in sys.argv; cpu = 'cpu' in sys.argv
 TARGET = ['--target=' + ('x86_64' if abi == 'x86_64' else 'aarch64') + '-linux-android26']; OUT = f'obj/{abi}' + ('-cpu' if cpu else '') + '-test' * test; os.makedirs(OUT, exist_ok=True)
 CF = TARGET + ['-fPIC', '-fno-strict-aliasing', '-fwrapv', '-fsigned-char', '-ffp-contract=off', '-fopenmp', '-g0'] + (['-msse4.1'] if abi == 'x86_64' else [])       # signed-char and fp-contract: count as on the PC
@@ -34,7 +34,7 @@ LIB = f'{OUT}/libgame.so'; OUT += '/arcade' * ar + '/release' * release; os.make
 if ar: man = man.replace('    <uses-feature', ''.join(f'    <uses-permission android:name="android.permission.{x}" />\n' for x in ('INTERNET', 'ACCESS_WIFI_STATE', 'CHANGE_WIFI_MULTICAST_STATE')) + '    <uses-feature', 1).replace('@string/app"', '@string/app_arcade"').replace('@mipmap/icon"', '@mipmap/icon_arcade"')
 open(f'{OUT}/AndroidManifest.xml', 'w', encoding='utf-8').write(man)
 run(f'{BT}/aapt2', 'compile', '--dir', 'res', '-o', f'{OUT}/res.zip')
-run(f'{BT}/aapt2', 'link', '-o', f'{OUT}/base.apk', '-I', JAR, '--manifest', f'{OUT}/AndroidManifest.xml', *(['--rename-manifest-package', 'home.ganbaride.arcade'] if ar else []), '--java', OUT, '--min-sdk-version', 26, '--target-sdk-version', 36, '--version-code', VERSION, '--version-name', f'1.{VERSION}', f'{OUT}/res.zip')
+run(f'{BT}/aapt2', 'link', '-o', f'{OUT}/base.apk', '-I', JAR, '--manifest', f'{OUT}/AndroidManifest.xml', *(['--rename-manifest-package', 'home.ganbaride.arcade'] if ar else []), '--java', OUT, '--min-sdk-version', 26, '--target-sdk-version', 36, '--version-code', VERSION, '--version-name', NAME, f'{OUT}/res.zip')
 shutil.rmtree(f'{OUT}/classes', ignore_errors=True); run(f'{JDK}/bin/javac', '-source', 11, '-target', 11, '-Xlint:-options', '-nowarn', '-encoding', 'utf-8', '-cp', JAR, '-d', f'{OUT}/classes', f'{OUT}/home/ganbaride/R.java', *glob.glob('java/home/ganbaride/*.java'))
 run(f'{BT}/d8.bat', '--release', '--min-api', 26, '--lib', JAR, '--output', OUT, *glob.glob(f'{OUT}/classes/home/ganbaride/*.class'), env=ENV)
 with zipfile.ZipFile(f'{OUT}/base.apk', 'a') as z:             # the game file itself is never in it
