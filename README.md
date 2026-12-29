@@ -21,7 +21,7 @@ From the [latest release](https://github.com/John-ZCT/ganbaride-arcade/releases/
 
 Windows may warn about an unknown publisher, because the programs are not signed. Your saved game is in the folder `GanbaRide-data` or `GanbaRide-Arcade-data` beside the program: keep that folder when you move or update it.
 
-In the downloads, menus, names, skills and labels are in Traditional Chinese. **The story and the card descriptions stay Japanese**, because their translations are built on the game's own texts and are not given out here.
+In the downloads, menus, names, skills, labels and card descriptions are in Traditional Chinese. **The story stays Japanese**; its translation is not given out here.
 
 ## What it does
 
@@ -86,7 +86,7 @@ Both players need the same version; the languages may differ. The lobby finds a 
 | `android-port/` | the Android app, sharing `pc-port/src` |
 | `zh-hant/` | Traditional Chinese: menu words, names, labels and short captions, and the tools that draw them into the game's pictures. The result holds only what is different from the game file |
 
-The game's own cartridge check is left as it is and runs unchanged. The translations of the story and of the card descriptions are not in this repository, because they are built on the game's own texts; those parts stay Japanese.
+The game's own cartridge check is left as it is and runs unchanged. The translations of the story and of the card descriptions are not in this repository, because they are built on the game's own texts: in a version you build yourself, those parts stay Japanese. The downloads have the Chinese card descriptions.
 
 ## Not tested yet
 
